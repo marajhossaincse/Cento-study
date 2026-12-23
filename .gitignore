@@ -1,0 +1,8 @@
+# macOS
+.DS_Store
+
+# Source PDFs stay out of git (large, copyrighted). Back them up separately.
+*.pdf
+
+# Personal Claude Code settings
+.claude/settings.local.json
