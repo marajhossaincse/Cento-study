@@ -4,7 +4,7 @@
 const escapeHtml = (s: string): string =>
 	s.replaceAll(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
-export function loginPage(opts: { next: string; error?: string }): string {
+export function loginPage(opts: { next: string; username?: string; error?: string }): string {
 	const error = opts.error ? `<p class="error" role="alert">${escapeHtml(opts.error)}</p>` : "";
 	return `<!DOCTYPE html>
 <html lang="en">
@@ -24,6 +24,7 @@ main{width:100%;max-width:360px}
 .mark{width:40px;height:40px;border-radius:10px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:650;letter-spacing:-.02em;margin-bottom:24px}
 h1{font-size:22px;letter-spacing:-.02em;margin:0 0 4px;font-weight:650}
 p.sub{margin:0 0 28px;color:var(--muted)}
+label.gap{margin-top:14px}
 label{display:block;font-size:13px;font-weight:550;margin-bottom:6px}
 input{width:100%;height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;outline:none;transition:border-color .15s,box-shadow .15s}
 input:focus{border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 25%,transparent)}
@@ -38,15 +39,17 @@ footer{margin-top:40px;font-size:12px;color:var(--muted)}
 <main>
 <div class="mark" aria-hidden="true">PP</div>
 <h1>Past Papers</h1>
-<p class="sub">Mathematics and Physics, by topic. Enter the password to continue.</p>
+<p class="sub">Mathematics and Physics, by topic. Sign in with the details your tutor gave you.</p>
 <form method="post" action="/login">
 <input type="hidden" name="next" value="${escapeHtml(opts.next)}">
-<label for="password">Password</label>
-<input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+<label for="username">Username</label>
+<input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required value="${escapeHtml(opts.username ?? "")}"${opts.username ? "" : " autofocus"}>
+<label for="password" class="gap">Password</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required${opts.username ? " autofocus" : ""}>
 ${error}
 <button type="submit">Continue</button>
 </form>
-<footer>Private study site. Access is limited to people with the password.</footer>
+<footer>Private study site for enrolled students. Your tutor can see your progress and notes.</footer>
 </main>
 </body>
 </html>`;

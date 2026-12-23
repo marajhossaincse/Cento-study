@@ -22,44 +22,40 @@ import { icons } from "./icons.ts";
 import { store } from "./store.ts";
 import type { SyncState } from "./store.ts";
 import { initTheme, cycleTheme, currentThemeChoice } from "./theme.ts";
-
-// ---------- utilities ----------
-
-const esc = (s: string | number): string =>
-	String(s).replaceAll(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
-
-const $opt = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document): T | null => root.querySelector<T>(sel);
-
-const isElement = (t: EventTarget | null): t is Element => t !== null && "closest" in t;
-const isHTMLElement = (t: EventTarget | null): t is HTMLElement => isElement(t) && "blur" in t;
-
-/** Query an element that must exist; throws a clear error instead of failing later. */
-function $<T extends Element = HTMLElement>(sel: string, root: ParentNode = document): T {
-	const el = root.querySelector<T>(sel);
-	if (!el) {
-		throw new Error(`Missing element: ${sel}`);
-	}
-	return el;
-}
+import { renderTutorHome, renderTutorStudent } from "./tutor.ts";
+import { $, $opt, activityDays, activityStrip, bar, download, esc, isElement, isHTMLElement, pad, toast } from "./ui.ts";
 
 const app = $<HTMLElement>("#app");
-const pad = (n: number): string => String(n).padStart(2, "0");
+
+interface Me {
+	username: string;
+	name: string;
+	role: "tutor" | "student";
+}
+let me: Me = { username: "", name: "", role: "student" };
+
+async function loadMe(): Promise<Me> {
+	const res = await fetch("/api/me", { credentials: "same-origin", cache: "no-store" });
+	if (res.status === 401) {
+		location.href = `/login?next=${encodeURIComponent(location.pathname + location.hash)}`;
+		throw new Error("signed out");
+	}
+	const data: unknown = await res.json();
+	if (
+		typeof data !== "object" ||
+		data === null ||
+		!("username" in data) ||
+		typeof data.username !== "string" ||
+		!("name" in data) ||
+		typeof data.name !== "string" ||
+		!("role" in data) ||
+		(data.role !== "tutor" && data.role !== "student")
+	) {
+		throw new Error("Could not read your account");
+	}
+	return { username: data.username, name: data.name, role: data.role };
+}
 const subjectIcon = (s: Subject): string => (s.id === "maths" ? icons.sigma : icons.atom);
-const bar = (fraction: number, color = ""): string =>
-	`<div class="bar" role="presentation"><span style="--p:${(fraction * 100).toFixed(1)}%${color ? `;--c:${color}` : ""}"></span></div>`;
-
-function download(url: string, name: string): string {
-	return `${url}?download=${encodeURIComponent(name)}`;
-}
-
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
-function toast(message: string): void {
-	const el = $<HTMLElement>(".toast");
-	el.textContent = message;
-	el.dataset.show = "true";
-	clearTimeout(toastTimer);
-	toastTimer = setTimeout(() => (el.dataset.show = "false"), 2200);
-}
 
 // ---------- header ----------
 
@@ -73,11 +69,16 @@ function renderHeader(): void {
 		</a>
 		<nav class="nav" aria-label="Subjects">
 			${getCatalogue()
-				.subjects.map((s) => `<a href="#/s/${s.id}" data-nav="${s.id}">${esc(s.title)}</a>`)
+				.subjects.map(
+					(s) =>
+						`<a href="#/s/${s.id}" data-nav="${s.id}">${s.id === "maths" ? `<span class="nav-long">${esc(s.title)}</span><span class="nav-short" aria-hidden="true">Maths</span>` : esc(s.title)}</a>`,
+				)
 				.join("")}
+			${me.role === "tutor" ? `<a href="#/tutor" data-nav="tutor">Students</a>` : ""}
 		</nav>
 		<div class="header-actions">
 			<div class="sync" role="status" aria-live="polite"><span class="sync-dot"></span><span class="sync-label">Saved</span></div>
+			<span class="who" title="Signed in as ${esc(me.username)}">${esc(me.name)}</span>
 			<button class="icon-btn" id="theme-btn" type="button"></button>
 			<form method="post" action="/logout">
 				<button class="icon-btn" type="submit" title="Sign out" aria-label="Sign out">${icons.logout}</button>
@@ -130,31 +131,13 @@ function greeting(): string {
 	return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
-function activityDays(days = 30): Array<number> {
-	const counts = Array.from({ length: days }, () => 0);
-	const startOfToday = new Date();
-	startOfToday.setHours(0, 0, 0, 0);
-	for (const [k, e] of Object.entries(store.all())) {
-		if (!k.startsWith("q:") || e.v !== 1) {
-			continue;
-		}
-		const d = new Date(e.t);
-		d.setHours(0, 0, 0, 0);
-		const ago = Math.round((startOfToday.getTime() - d.getTime()) / 86_400_000);
-		if (ago >= 0 && ago < days) {
-			counts[days - 1 - ago]++;
-		}
-	}
-	return counts;
-}
-
 function renderDashboard(): void {
 	markNav(null);
 	const cat = getCatalogue();
 	const all = tallyTopics(allTopics());
 	const lastId = store.get(keys.last);
 	const last = typeof lastId === "string" ? findTopic(lastId) : undefined;
-	const days = activityDays();
+	const days = activityDays(store.all());
 	const activeDays = days.filter((n) => n > 0).length;
 	const doneThisWeek = days.slice(-7).reduce((a, b) => a + b, 0);
 
@@ -241,15 +224,7 @@ function renderDashboard(): void {
 				<div class="section-head"><h2>Activity</h2><span class="muted num" style="font-size:13px">Last 30 days</span></div>
 				<div class="card activity">
 					<div class="muted num" style="font-size:13px">${doneThisWeek} question${doneThisWeek === 1 ? "" : "s"} this week · active on ${activeDays} day${activeDays === 1 ? "" : "s"}</div>
-					<div class="activity-days" aria-label="Questions completed per day over the last 30 days">
-						${days
-							.map((n, i) => {
-								const level = n === 0 ? 0 : n < 5 ? 1 : n < 15 ? 2 : 3;
-								const d = new Date(Date.now() - (days.length - 1 - i) * 86_400_000);
-								return `<span data-l="${level}" title="${d.toLocaleDateString("en-AU", { day: "numeric", month: "short" })}: ${n}"></span>`;
-							})
-							.join("")}
-					</div>
+					${activityStrip(days)}
 				</div>
 			</div>
 			<div>
@@ -536,7 +511,7 @@ function renderTopic(id: string): void {
 				</div>
 				<div class="qlist" id="qlist"></div>
 				<div class="notes">
-					<label for="notes"><span>Notes</span><span class="muted" id="notes-state"></span></label>
+					<label for="notes"><span>Notes${me.role === "student" ? ` <span class="muted" style="font-weight:500">· visible to your tutor</span>` : ""}</span><span class="muted" id="notes-state"></span></label>
 					<textarea id="notes" placeholder="Formulas to remember, mistakes to avoid${hasMcq ? ", MCQ traps" : ""}…">${esc(typeof notes === "string" ? notes : "")}</textarea>
 				</div>
 			</aside>
@@ -694,6 +669,11 @@ function route(): void {
 		renderSubject(id);
 	} else if (kind === "t" && id) {
 		renderTopic(id);
+	} else if (kind === "tutor" && me.role === "tutor") {
+		markNav("tutor");
+		void (id ? renderTutorStudent(app, decodeURIComponent(id)) : renderTutorHome(app)).then(() => {
+			document.title = `${document.querySelector("h1")?.textContent?.trim() ?? "Students"} · Past Papers`;
+		});
 	} else {
 		renderNotFound();
 	}
@@ -716,6 +696,10 @@ function onRoute(): void {
 /** Remote changes: re-render list views; on a topic page update the tracker only, never the PDF frames. */
 function onRemoteChange(): void {
 	const hash = location.hash;
+	if (hash.startsWith("#/tutor")) {
+		// Tutor pages show students' data, not the tutor's own; re-rendering would also hide a just-shown password.
+		return;
+	}
 	if (hash.startsWith("#/t/")) {
 		const ref = findTopic(hash.split("/")[2] ?? "");
 		if (ref) {
@@ -768,6 +752,8 @@ async function boot(): Promise<void> {
 	initTheme();
 	app.innerHTML = `<div class="page"><div class="skeleton" style="height:36px;width:240px"></div><div class="stats" style="margin-top:32px">${'<div class="skeleton" style="height:84px"></div>'.repeat(4)}</div></div>`;
 	try {
+		me = await loadMe();
+		store.init(me.username, me.role === "student");
 		await loadCatalogue();
 	} catch (error) {
 		app.innerHTML = `<div class="page"><div class="card empty">Could not load the papers. Check your connection and refresh.<br><span class="muted">${esc(String(error))}</span></div></div>`;

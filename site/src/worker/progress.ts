@@ -2,7 +2,9 @@
 // client timestamp of the last change. Merging keeps the newer entry per key, so
 // two devices editing different things never overwrite each other.
 
-export const PROGRESS_KEY = "progress:v1";
+/** Progress from before multi-user accounts; the tutor can import it into one student. */
+export const LEGACY_PROGRESS_KEY = "progress:v1";
+export const progressKey = (username: string): string => `progress:v1:u:${username}`;
 const MAX_BODY_BYTES = 512 * 1024;
 const MAX_ENTRIES = 20_000;
 const MAX_KEY_LEN = 80;
@@ -62,14 +64,27 @@ export function mergeEntries(base: Entries, incoming: Entries): Entries {
 	return merged;
 }
 
-export async function readProgress(kv: KVNamespace): Promise<Entries> {
-	const stored = await kv.get<{ entries: Entries }>(PROGRESS_KEY, "json");
-	return stored?.entries ?? {};
+export async function readProgress(kv: KVNamespace, key: string): Promise<Entries> {
+	const stored = await kv.get<unknown>(key, "json");
+	if (typeof stored !== "object" || stored === null || !("entries" in stored)) {
+		return {};
+	}
+	try {
+		return validateEntries(stored.entries);
+	} catch {
+		return {};
+	}
 }
 
-export async function handleProgress(request: Request, kv: KVNamespace): Promise<Response> {
+export async function writeProgress(kv: KVNamespace, key: string, entries: Entries): Promise<void> {
+	await kv.put(key, JSON.stringify({ entries, savedAt: Date.now() }));
+}
+
+/** GET or PUT the signed-in user's own progress. */
+export async function handleProgress(request: Request, kv: KVNamespace, username: string): Promise<Response> {
+	const key = progressKey(username);
 	if (request.method === "GET") {
-		return Response.json({ entries: await readProgress(kv) }, { headers: { "Cache-Control": "no-store" } });
+		return Response.json({ entries: await readProgress(kv, key) }, { headers: { "Cache-Control": "no-store" } });
 	}
 	if (request.method !== "PUT") {
 		return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, PUT" } });
@@ -89,10 +104,10 @@ export async function handleProgress(request: Request, kv: KVNamespace): Promise
 		const msg = error instanceof ValidationError ? error.message : "invalid JSON";
 		return Response.json({ error: msg }, { status: 400 });
 	}
-	const merged = mergeEntries(await readProgress(kv), incoming);
+	const merged = mergeEntries(await readProgress(kv, key), incoming);
 	if (Object.keys(merged).length > MAX_ENTRIES) {
 		return Response.json({ error: "too many entries" }, { status: 413 });
 	}
-	await kv.put(PROGRESS_KEY, JSON.stringify({ entries: merged, savedAt: Date.now() }));
+	await writeProgress(kv, key, merged);
 	return Response.json({ entries: merged }, { headers: { "Cache-Control": "no-store" } });
 }

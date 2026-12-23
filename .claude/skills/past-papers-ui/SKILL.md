@@ -5,7 +5,7 @@ description: Design system and UX rules for the Past Papers study site in site/.
 
 # Past Papers UI
 
-The site is a private study tool for one student. It should feel calm, fast and obvious: clean and minimal, light and dark themes, no decoration that does not help someone finish a question.
+The site is a private study tool for a tutor's students, with a tutor view of everyone's progress. It should feel calm, fast and obvious: clean and minimal, light and dark themes, no decoration that does not help someone finish a question.
 
 ## Principles
 
@@ -32,6 +32,7 @@ The site is a private study tool for one student. It should feel calm, fast and 
 - **Security:** escape every dynamic string with `esc()` before it goes into HTML. No inline `<script>`; the CSP forbids it. No third-party requests (fonts, analytics, CDNs).
 - **Accessibility:** real `<button>`/`<a>` elements, visible `:focus-visible` ring, `aria-label` on icon-only buttons, `aria-pressed` for toggles, `role="status"` for live messages. Keyboard shortcuts must not fire while typing.
 - **Topic page:** never re-render the iframes after load (that reloads a 15 MB PDF and loses scroll position). Update the tracker with targeted DOM updates (`renderQuestionList`, `updateTopicSummary`).
+- **Roles:** students see only their own data; tutor-only UI lives in `src/app/tutor.ts` behind `me.role === "tutor"`, but the server is the real check. Never show a password hash. Show generated passwords once, in the credentials card.
 - **Copy:** plain, short, Australian English. Sentence case for labels. No exclamation marks or emoji.
 - **Theme:** the choice lives in `localStorage["pp:theme"]` (system/light/dark); `public/theme-init.js` applies it before first paint. New pages must look right in both themes before shipping.
 

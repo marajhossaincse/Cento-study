@@ -19,7 +19,9 @@ export default defineConfig({
 			ASSETS: bindings.assets(),
 			// Created on first `cf deploy` if no id is given.
 			PROGRESS: bindings.kv(),
-			SITE_PASSWORD: bindings.secret(),
+			// The tutor signs in with this username and the ADMIN_PASSWORD secret.
+			ADMIN_USERNAME: bindings.text("tutor"),
+			ADMIN_PASSWORD: bindings.secret(),
 			SESSION_SECRET: bindings.secret(),
 		},
 	},

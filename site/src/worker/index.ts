@@ -3,15 +3,8 @@
 
 import { env } from "cloudflare:workers";
 
-import {
-	clearFailures,
-	clearSessionCookie,
-	createSessionCookie,
-	isAuthenticated,
-	isThrottled,
-	passwordMatches,
-	recordFailure,
-} from "./auth.ts";
+import { handleAdmin } from "./admin.ts";
+import { clearFailures, clearSessionCookie, identify, isThrottled, recordFailure, signIn } from "./auth.ts";
 import { loginPage } from "./login-page.ts";
 import { handleProgress } from "./progress.ts";
 
@@ -84,7 +77,7 @@ function redirect(location: string, extra: Record<string, string> = {}): Respons
 async function handleLogin(request: Request): Promise<Response> {
 	const url = new URL(request.url);
 	if (request.method === "GET") {
-		if (await isAuthenticated(request, env)) {
+		if (await identify(request, env)) {
 			return redirect(safeNext(url.searchParams.get("next")));
 		}
 		return html(loginPage({ next: safeNext(url.searchParams.get("next")) }));
@@ -99,17 +92,18 @@ async function handleLogin(request: Request): Promise<Response> {
 	const ip = request.headers.get("CF-Connecting-IP") ?? "local";
 	const form = await request.formData();
 	const next = safeNext(form.get("next")?.toString());
+	const username = (form.get("username")?.toString() ?? "").trim().toLowerCase().slice(0, 64);
 	if (isThrottled(ip)) {
-		return html(loginPage({ next, error: "Too many attempts. Wait 15 minutes and try again." }), 429);
+		return html(loginPage({ next, username, error: "Too many attempts. Wait 15 minutes and try again." }), 429);
 	}
-	const password = form.get("password")?.toString() ?? "";
-	if (password && (await passwordMatches(env, password))) {
+	const cookie = await signIn(env, username, form.get("password")?.toString() ?? "");
+	if (cookie) {
 		clearFailures(ip);
-		return redirect(next, { "Set-Cookie": await createSessionCookie(env) });
+		return redirect(next, { "Set-Cookie": cookie });
 	}
 	recordFailure(ip);
 	await scheduler.wait(600);
-	return html(loginPage({ next, error: "That password is not right." }), 401);
+	return html(loginPage({ next, username, error: "That username and password do not match." }), 401);
 }
 
 function cacheControlFor(pathname: string): string {
@@ -151,7 +145,8 @@ export default {
 			return redirect("/login", { "Set-Cookie": clearSessionCookie() });
 		}
 
-		if (!(await isAuthenticated(request, env))) {
+		const me = await identify(request, env);
+		if (!me) {
 			const wantsPage = request.method === "GET" && (request.headers.get("Accept") ?? "").includes("text/html");
 			if (wantsPage) {
 				return redirect(`/login?next=${encodeURIComponent(path + url.search)}`);
@@ -159,11 +154,25 @@ export default {
 			return withHeaders(Response.json({ error: "Sign in required" }, { status: 401, headers: { "Cache-Control": "no-store" } }));
 		}
 
+		if (path.startsWith("/api/") && request.method !== "GET" && !sameOrigin(request)) {
+			return withHeaders(Response.json({ error: "Forbidden" }, { status: 403 }));
+		}
+		if (path === "/api/me") {
+			return withHeaders(Response.json(me, { headers: { "Cache-Control": "no-store" } }));
+		}
 		if (path === "/api/progress") {
-			if (request.method !== "GET" && !sameOrigin(request)) {
-				return new Response("Forbidden", { status: 403 });
+			// A page opened as one account must not read or save into another one signed in later.
+			const expected = request.headers.get("X-Expected-User");
+			if (expected !== null && expected !== me.username) {
+				return withHeaders(Response.json({ error: "Signed-in account changed" }, { status: 409 }));
 			}
-			return withHeaders(await handleProgress(request, env.PROGRESS));
+			return withHeaders(await handleProgress(request, env.PROGRESS, me.username));
+		}
+		if (path.startsWith("/api/admin/students")) {
+			if (me.role !== "tutor") {
+				return withHeaders(Response.json({ error: "Tutor only" }, { status: 403 }));
+			}
+			return withHeaders(await handleAdmin(request, env.PROGRESS, path, env.ADMIN_USERNAME));
 		}
 		if (path.startsWith("/api/")) {
 			return withHeaders(Response.json({ error: "Not found" }, { status: 404 }));

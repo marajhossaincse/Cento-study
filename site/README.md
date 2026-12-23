@@ -1,10 +1,11 @@
 # Past Papers
 
-A private, password-protected site for working through A level Mathematics (9709) and Physics (9702) topic papers, with progress tracking that syncs across devices.
+A private site, with a sign-in for each student, for working through A level Mathematics (9709) and Physics (9702) topic papers, with progress tracking that syncs across devices.
 
 - 55 topics, 110 PDFs (question papers and mark schemes), 6,184 indexed questions
 - View PDFs in the browser or download them
 - Tick questions as done, flag them for review, reveal physics MCQ answers, keep notes per topic
+- One account per student, managed by the tutor, who can see everyone's progress
 - Light and dark themes (follows the device by default)
 - Runs on the Cloudflare Workers free plan: no server, no database to manage, no cost
 
@@ -13,7 +14,7 @@ A private, password-protected site for working through A level Mathematics (9709
 ```
 Browser ──► Cloudflare Worker (src/worker) ──► Static assets: app + PDFs (public/, built by Vite)
               │  checks the session cookie on EVERY request (runWorkerFirst)
-              └─► Workers KV (PROGRESS): one record holding all progress entries
+              └─► Workers KV (PROGRESS): student accounts + one progress record per user
 ```
 
 | Piece                         | What it does                                                                                                                                                                                                     |
@@ -34,7 +35,7 @@ npm install           # once
 npm run dev           # rebuild the catalogue and start a local server (uses .dev.vars)
 npm run check         # format, lint and type-check
 npm test -- --run     # Worker tests (password gate, progress API)
-npm run secrets       # set or change the site password (writes .secrets.json)
+npm run secrets       # set or change the tutor password (writes .secrets.json)
 npm run deploy        # rebuild everything and publish to Cloudflare
 ```
 
@@ -44,11 +45,30 @@ Local development signs in with the password in `.dev.vars` (local only, git-ign
 
 1. Create a free Cloudflare account at dash.cloudflare.com (no card needed for the Workers free plan).
 2. `npx cf auth login`: opens the browser to approve access.
-3. `npm run secrets`: choose the password your brother will use. It is not shown on screen and is stored only in `.secrets.json` (git-ignored, owner-read-only) and as an encrypted Worker secret.
+3. `npm run secrets`: choose the tutor password (16+ characters). It is not shown on screen and is stored only in `.secrets.json` (git-ignored, owner-read-only) and as an encrypted Worker secret.
 4. `npm run deploy`. The first upload sends about 730 MB of PDFs and takes a few minutes; later deploys only upload changed files. The KV namespace for progress is created automatically.
 5. Open the `https://past-papers.<your-subdomain>.workers.dev` address it prints and sign in.
 
-To change the password later: `npm run secrets`, then `npm run deploy`. Changing it signs out every device.
+To change the tutor password later: `npm run secrets`, then `npm run deploy`. This also renews the session key, so everyone is signed out once.
+
+## Accounts
+
+| Who      | Signs in with                                                                                        | Managed by            |
+| -------- | ---------------------------------------------------------------------------------------------------- | --------------------- |
+| Tutor    | username `tutor` (set in `cloudflare.config.ts` as `ADMIN_USERNAME`) and the `ADMIN_PASSWORD` secret | `npm run secrets`     |
+| Students | their own username and a generated password like `k7tm-x3qa-9fhd`                                    | the **Students** page |
+
+On the Students page the tutor can:
+
+- **Add a student.** The site generates a password and shows it once, ready to copy.
+- **Reset a password.** The student is signed out everywhere and gets a new password.
+- **Disable or enable** an account. Disabling signs them out at once.
+- **Remove** a student. Their progress is archived in KV (`progress:removed:<username>:<time>`), not erased.
+- **See each student's progress:** overall and per topic, 30-day activity, questions flagged for review, and their notes.
+
+Passwords are case-insensitive and can be typed with or without the dashes. New accounts and resets can take up to a minute to work everywhere, because KV changes spread globally.
+
+**Progress from before accounts existed** sits in a single shared record. When adding the first student, tick "Give this student the progress saved before accounts were added" to move it into their account. A backup copy is kept (`progress:legacy-backup:<time>`).
 
 ## Adding or replacing papers
 
@@ -68,7 +88,9 @@ Observability is set to logs only; traces and Issues are off because they can in
 
 ## Security notes
 
-- The site is only as strong as its password. Use a long passphrase (four or more random words). The login throttle is per Worker instance, not global.
+- The tutor password can manage every student: use a long passphrase (four or more random words). Student passwords are generated with about 59 bits of randomness and stored as salted PBKDF2-SHA256 hashes (50,000 iterations, about 4 ms, inside the free plan's 10 ms CPU limit per request). The login throttle is per Worker instance, not global.
+- The tutor API checks the role on the server for every call; hiding the Students link is only for layout.
+- A page opened as one account cannot save into another account signed in later in the same browser (`X-Expected-User` check).
 - PDFs, the catalogue and the app code all sit behind the session check. Only `/login` is public.
 - Responses carry `X-Robots-Tag: noindex` and a strict Content-Security-Policy (no third-party scripts, styles, fonts or frames).
-- Progress data is stored in Cloudflare KV, which replicates globally rather than in Australia. It contains only question IDs, statuses and notes.
+- Accounts and progress are stored in Cloudflare KV, which replicates globally rather than in Australia. They contain names, usernames, password hashes, question IDs, statuses and notes. Students are told that the tutor can see their progress and notes.

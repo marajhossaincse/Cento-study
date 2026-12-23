@@ -205,6 +205,21 @@ button {
 .nav {
 	display: flex;
 	gap: 2px;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.nav::-webkit-scrollbar {
+	display: none;
+}
+
+.nav a {
+	flex: none;
+}
+
+.nav-short {
+	display: none;
 }
 
 .nav a {
@@ -1367,6 +1382,30 @@ kbd {
 		display: none;
 	}
 
+	.nav a {
+		padding: 6px 8px;
+		font-size: 13px;
+	}
+
+	/* Still read by screen readers; the short label is aria-hidden. */
+	.nav-long {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+	}
+
+	.nav-short {
+		display: inline;
+	}
+
+	.header-actions {
+		flex: none;
+		gap: 0;
+	}
+
 	.page {
 		padding: var(--space-5) var(--space-4) var(--space-6);
 	}
@@ -1400,4 +1439,237 @@ kbd {
 		animation-duration: 0.01ms !important;
 		transition-duration: 0.01ms !important;
 	}
+}
+
+/* ---------- Accounts and tutor view ---------- */
+.who {
+	max-width: 160px;
+	padding: 0 var(--space-2);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
+	color: var(--muted);
+}
+
+.head-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.btn-danger {
+	color: var(--review);
+}
+
+.btn-danger[data-confirm="true"] {
+	background: var(--review);
+	border-color: var(--review);
+	color: var(--surface);
+}
+
+.add-form {
+	padding: var(--space-5);
+	margin-bottom: var(--space-5);
+}
+
+.add-form h2 {
+	margin-bottom: var(--space-4);
+}
+
+.fields {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-4);
+}
+
+.field {
+	display: grid;
+	align-content: start;
+	gap: 6px;
+	font-size: 13px;
+	font-weight: 550;
+}
+
+.field small {
+	font-weight: 400;
+	font-size: 12px;
+}
+
+.field input {
+	height: 40px;
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	background: var(--surface);
+	font-size: 15px;
+	font-weight: 400;
+	outline: none;
+	transition:
+		border-color 0.15s,
+		box-shadow 0.15s;
+}
+
+.field input:focus {
+	border-color: var(--ring);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent);
+}
+
+.check {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin-top: var(--space-4);
+	font-size: 14px;
+	cursor: pointer;
+}
+
+.check input {
+	margin-top: 3px;
+	width: 16px;
+	height: 16px;
+	accent-color: var(--accent);
+}
+
+.form-error {
+	margin: var(--space-3) 0 0;
+	color: var(--review);
+	font-size: 14px;
+}
+
+.form-actions {
+	display: flex;
+	gap: var(--space-2);
+	margin-top: var(--space-5);
+}
+
+.cred {
+	padding: var(--space-4) var(--space-5);
+	margin-bottom: var(--space-5);
+	border-color: color-mix(in srgb, var(--done) 45%, var(--border));
+	background: color-mix(in srgb, var(--done-bg) 45%, var(--surface));
+}
+
+.cred-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-4);
+}
+
+.cred-grid {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 6px var(--space-4);
+	margin: var(--space-3) 0 0;
+	font-size: 14px;
+}
+
+.cred-grid dt {
+	color: var(--muted);
+}
+
+.cred-grid dd {
+	margin: 0;
+}
+
+.cred-grid code {
+	font: 15px/1.4 var(--mono);
+	letter-spacing: 0.02em;
+	user-select: all;
+}
+
+.student-row {
+	display: grid;
+	grid-template-columns: 36px minmax(0, 1fr) 120px 48px 90px 100px;
+	align-items: center;
+	gap: var(--space-4);
+	padding: 14px var(--space-5);
+	transition: background-color 0.12s;
+}
+
+.topic-list li + li .student-row {
+	border-top: 1px solid var(--border);
+}
+
+.student-row:hover {
+	background: var(--surface-hover);
+}
+
+.avatar {
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	display: grid;
+	place-items: center;
+	background: var(--surface-2);
+	border: 1px solid var(--border);
+	font-size: 13px;
+	font-weight: 650;
+	color: var(--text-2);
+}
+
+.has-review {
+	color: var(--review);
+}
+
+.topic-row.static {
+	padding-top: 10px;
+	padding-bottom: 10px;
+}
+
+.topic-row.static:hover {
+	background: transparent;
+}
+
+.review-list.scroll {
+	max-height: 260px;
+	overflow-y: auto;
+}
+
+.notes-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+	gap: var(--space-3);
+}
+
+.note-card {
+	padding: var(--space-4);
+}
+
+.note-card p {
+	margin: 6px 0 0;
+	font-size: 14px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.note-card a:hover {
+	color: var(--text);
+}
+
+@media (max-width: 900px) {
+	.student-row {
+		grid-template-columns: 32px minmax(0, 1fr) auto;
+		gap: var(--space-3);
+		padding: 12px var(--space-4);
+	}
+
+	.student-row .bar,
+	.student-row .topic-count:not(.pct-col) {
+		display: none;
+	}
+
+	.fields {
+		grid-template-columns: 1fr;
+	}
+
+	.who {
+		display: none;
+	}
+}
+
+/* #app takes focus after navigation for screen readers; no visible ring for that. */
+#app:focus {
+	outline: none;
 }

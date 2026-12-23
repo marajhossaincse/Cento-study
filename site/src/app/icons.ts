@@ -21,5 +21,9 @@ export const icons = {
 	atom: svg(
 		'<circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/>',
 	),
+	plus: svg('<path d="M12 5v14M5 12h14"/>'),
+	users: svg(
+		'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+	),
 	arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
 };

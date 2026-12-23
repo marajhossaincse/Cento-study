@@ -115,9 +115,21 @@ export const keys = {
 	last: "last",
 };
 
+/**
+ * Reads one progress value. Defaults to the signed-in user's live store; the tutor view
+ * passes a reader over a student's entries so the same calculations apply.
+ */
+export type ProgressValue = string | number | boolean | null;
+export type Reader = (key: string) => ProgressValue;
+const live: Reader = (key) => store.get(key);
+
+export function readerFor(entries: Readonly<Record<string, { v: ProgressValue; t: number }>>): Reader {
+	return (key) => entries[key]?.v ?? null;
+}
+
 /** 0 = not done, 1 = done, 2 = marked for review */
-export function questionState(id: string): 0 | 1 | 2 {
-	const v = store.get(keys.question(id));
+export function questionState(id: string, get: Reader = live): 0 | 1 | 2 {
+	const v = get(keys.question(id));
 	return v === 1 || v === 2 ? v : 0;
 }
 
@@ -127,11 +139,11 @@ export interface Tally {
 	review: number;
 }
 
-export function tallyTopic(topic: Topic): Tally {
+export function tallyTopic(topic: Topic, get: Reader = live): Tally {
 	let done = 0;
 	let review = 0;
 	for (const q of topic.questions) {
-		const s = questionState(q.id);
+		const s = questionState(q.id, get);
 		if (s === 1) {
 			done++;
 		} else if (s === 2) {
@@ -141,12 +153,12 @@ export function tallyTopic(topic: Topic): Tally {
 	return { total: topic.questions.length, done, review };
 }
 
-export function topicStatus(topic: Topic): TopicStatus {
-	const explicit = store.get(keys.topic(topic.id));
+export function topicStatus(topic: Topic, get: Reader = live): TopicStatus {
+	const explicit = get(keys.topic(topic.id));
 	if (explicit === "done" || explicit === "doing" || explicit === "todo") {
 		return explicit;
 	}
-	const t = tallyTopic(topic);
+	const t = tallyTopic(topic, get);
 	if (t.total > 0 && t.done === t.total) {
 		return "done";
 	}
@@ -157,25 +169,25 @@ export function topicStatus(topic: Topic): TopicStatus {
 }
 
 /** Share of the topic finished: questions done, or 100% once the topic is marked done. */
-export function topicFraction(topic: Topic): number {
-	if (topicStatus(topic) === "done") {
+export function topicFraction(topic: Topic, get: Reader = live): number {
+	if (topicStatus(topic, get) === "done") {
 		return 1;
 	}
-	const t = tallyTopic(topic);
+	const t = tallyTopic(topic, get);
 	return t.total ? t.done / t.total : 0;
 }
 
-export function tallyTopics(topics: Array<Topic>): Tally & { fraction: number; topicsDone: number; topics: number } {
+export function tallyTopics(topics: Array<Topic>, get: Reader = live): Tally & { fraction: number; topicsDone: number; topics: number } {
 	let total = 0;
 	let done = 0;
 	let review = 0;
 	let topicsDone = 0;
 	let weighted = 0;
 	for (const topic of topics) {
-		const t = tallyTopic(topic);
+		const t = tallyTopic(topic, get);
 		total += t.total;
 		review += t.review;
-		const finished = topicStatus(topic) === "done";
+		const finished = topicStatus(topic, get) === "done";
 		if (finished) {
 			topicsDone++;
 		}

@@ -9,8 +9,12 @@ interface Entry {
 type Entries = Record<string, Entry>;
 export type SyncState = "saved" | "saving" | "offline";
 
-const LOCAL_KEY = "pp:progress:v1";
-const PENDING_KEY = "pp:pending:v1";
+// Cached per user, so two people sharing a device never see each other's progress.
+const localKey = (user: string): string => `pp:progress:v2:${user}`;
+const pendingKey = (user: string): string => `pp:pending:v2:${user}`;
+// From before accounts existed.
+const OLD_LOCAL_KEY = "pp:progress:v1";
+const OLD_PENDING_KEY = "pp:pending:v1";
 const FLUSH_DELAY_MS = 2500;
 const REFRESH_AFTER_MS = 60_000;
 
@@ -63,14 +67,39 @@ function merge(into: Entries, from: Entries): boolean {
 }
 
 class Store {
-	private entries: Entries = readLocal(LOCAL_KEY);
-	private pending: Entries = readLocal(PENDING_KEY);
+	private entries: Entries = {};
+	private pending: Entries = {};
+	private user = "";
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private inflight = false;
 	private lastPull = 0;
 	private listeners = new Set<(remote: boolean) => void>();
 	private syncListeners = new Set<(s: SyncState) => void>();
 	state: SyncState = "saved";
+
+	/**
+	 * Load this user's cached progress. Call once, before anything else.
+	 * `adoptOldChanges`: changes made on this device before accounts existed that never reached
+	 * the server. Only a student adopts them (it was their device); the tutor discards them, since
+	 * saved progress is moved to the right student from the Students page instead.
+	 */
+	init(user: string, adoptOldChanges: boolean): void {
+		this.user = user;
+		this.entries = readLocal(localKey(user));
+		this.pending = readLocal(pendingKey(user));
+		const oldPending = readLocal(OLD_PENDING_KEY);
+		if (adoptOldChanges && Object.keys(oldPending).length) {
+			merge(this.entries, oldPending);
+			merge(this.pending, oldPending);
+			this.persist();
+		}
+		try {
+			localStorage.removeItem(OLD_LOCAL_KEY);
+			localStorage.removeItem(OLD_PENDING_KEY);
+		} catch {
+			// Storage blocked: nothing to clean up.
+		}
+	}
 
 	get(key: string): Value {
 		return this.entries[key]?.v ?? null;
@@ -119,8 +148,8 @@ class Store {
 
 	private persist(): void {
 		try {
-			localStorage.setItem(LOCAL_KEY, JSON.stringify(this.entries));
-			localStorage.setItem(PENDING_KEY, JSON.stringify(this.pending));
+			localStorage.setItem(localKey(this.user), JSON.stringify(this.entries));
+			localStorage.setItem(pendingKey(this.user), JSON.stringify(this.pending));
 		} catch {
 			// Storage full or blocked: the server copy is still the source of truth.
 		}
@@ -135,12 +164,19 @@ class Store {
 	private handleAuth(res: Response): void {
 		if (res.status === 401) {
 			location.href = `/login?next=${encodeURIComponent(location.pathname + location.hash)}`;
+		} else if (res.status === 409) {
+			// Someone else signed in on this browser in another tab: start again as them.
+			location.reload();
 		}
 	}
 
 	async pull(): Promise<void> {
 		try {
-			const res = await fetch("/api/progress", { credentials: "same-origin", cache: "no-store" });
+			const res = await fetch("/api/progress", {
+				credentials: "same-origin",
+				cache: "no-store",
+				headers: { "X-Expected-User": this.user },
+			});
 			this.handleAuth(res);
 			if (!res.ok) {
 				throw new Error(String(res.status));
@@ -185,7 +221,7 @@ class Store {
 			const res = await fetch("/api/progress", {
 				method: "PUT",
 				credentials: "same-origin",
-				headers: { "Content-Type": "application/json" },
+				headers: { "Content-Type": "application/json", "X-Expected-User": this.user },
 				body: JSON.stringify({ entries: batch }),
 				keepalive,
 			});
@@ -229,8 +265,8 @@ class Store {
 		});
 		window.addEventListener("online", () => void this.pull());
 		window.addEventListener("storage", (e) => {
-			if (e.key === LOCAL_KEY) {
-				this.entries = readLocal(LOCAL_KEY);
+			if (e.key === localKey(this.user)) {
+				this.entries = readLocal(localKey(this.user));
 				this.emit(true);
 			}
 		});

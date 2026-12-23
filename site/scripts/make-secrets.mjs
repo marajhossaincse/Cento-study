@@ -1,6 +1,8 @@
-// Creates .secrets.json for `npm run deploy`: asks for the site password without
+// Creates .secrets.json for `npm run deploy`: asks for the tutor password without
 // echoing it and generates a random session-signing key. The file is git-ignored
-// and readable only by you. Re-run it to change the password (this signs everyone out).
+// and readable only by you. Re-run it to change the tutor password; this also renews
+// the signing key, so every student and the tutor are signed out once.
+// Student passwords are separate: manage them on the Students page.
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -25,9 +27,9 @@ function askHidden(question) {
 	});
 }
 
-const password = await askHidden("New site password (12+ characters; a few random words works well): ");
-if (password.length < 12) {
-	console.error("Too short. Use at least 12 characters.");
+const password = await askHidden("New tutor password (16+ characters; four or more random words works well): ");
+if (password.length < 16) {
+	console.error("Too short. Use at least 16 characters: this password can manage every student.");
 	process.exit(1);
 }
 const confirm = await askHidden("Type it again: ");
@@ -36,6 +38,6 @@ if (confirm !== password) {
 	process.exit(1);
 }
 
-const secrets = { SITE_PASSWORD: password, SESSION_SECRET: randomBytes(48).toString("base64url") };
+const secrets = { ADMIN_PASSWORD: password, SESSION_SECRET: randomBytes(48).toString("base64url") };
 fs.writeFileSync(out, `${JSON.stringify(secrets, null, "\t")}\n`, { mode: 0o600 });
-console.log(`Wrote ${path.basename(out)}. Run \`npm run deploy\` to publish with these secrets.`);
+console.log(`Wrote ${path.basename(out)}. Sign in as "tutor" with this password after \`npm run deploy\`.`);
