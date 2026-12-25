@@ -410,7 +410,7 @@ export async function renderTutorStudent(app: HTMLElement, username: string): Pr
 			.join("")}
 
 		<div class="section">
-			<div class="section-head"><h2>Notes</h2><span class="muted num" style="font-size:13px">${notes.length} topic${notes.length === 1 ? "" : "s"}</span></div>
+			<div class="section-head"><h2>Student's own notes</h2><span class="muted num" style="font-size:13px">${notes.length} topic${notes.length === 1 ? "" : "s"}</span></div>
 			${
 				notes.length
 					? `<div class="notes-grid">${notes

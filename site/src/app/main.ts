@@ -265,7 +265,7 @@ function topicRow(s: Subject, t: Topic): string {
 		<span class="topic-num">${pad(t.num)}</span>
 		<span style="min-width:0">
 			<span class="topic-name">${esc(t.name)}</span>${t.note ? `<span class="badge">${esc(t.note)}</span>` : ""}
-			<div class="topic-sub num">${years}${tally.review ? ` · ${tally.review} to review` : ""}</div>
+			<div class="topic-sub num">${years}${t.guide ? " · Study notes" : ""}${tally.review ? ` · ${tally.review} to review` : ""}</div>
 		</span>
 		${bar(topicFraction(t), `var(--${s.id})`)}
 		<span class="topic-count num">${tally.done}/${tally.total}</span>
@@ -360,15 +360,18 @@ function renderSubject(id: string): void {
 
 type QFilter = "all" | "todo" | "review";
 const asQFilter = (v: string | undefined): QFilter => (v === "todo" || v === "review" ? v : "all");
-const topicUi = { tab: "qp" as "qp" | "ms", qfilter: "all" as QFilter, revealed: new Set<string>() };
+type Tab = "guide" | "qp" | "ms";
+const asTab = (v: string | undefined): Tab => (v === "guide" || v === "ms" ? v : "qp");
+// tab is null until one is picked; after that the choice carries over between topics.
+const topicUi = { tab: null as Tab | null, qfilter: "all" as QFilter, revealed: new Set<string>() };
 
-function fileCard(label: string, file: Topic["qp"], niceName: string): string {
+function fileCard(label: string, file: Topic["qp"], niceName: string, icon = icons.file): string {
 	if (!file) {
 		return "";
 	}
 	return `
 	<div class="card file-card">
-		<div class="file-icon">${icons.file}</div>
+		<div class="file-icon">${icon}</div>
 		<div class="file-body"><div class="file-title">${label}</div><div class="file-meta num">PDF · ${formatBytes(file.bytes)}</div></div>
 		<div class="file-actions">
 			<a class="btn btn-sm" href="${file.url}" target="_blank" rel="noopener">${icons.external} Open</a>
@@ -452,9 +455,17 @@ function renderTopic(id: string): void {
 
 	const qpName = `${paper.code} ${pad(topic.num)} ${topic.name} - Questions`;
 	const msName = `${paper.code} ${pad(topic.num)} ${topic.name} - Mark Scheme`;
+	const guideName = `${paper.code} ${pad(topic.num)} ${topic.name} - Notes`;
 	const notes = store.get(keys.notes(topic.id));
 	const hasMcq = topic.questions.some((q) => q.mcq);
-	const tabFile = (tab: "qp" | "ms") => (tab === "qp" ? topic.qp : topic.ms);
+	const tabs: Array<{ id: Tab; label: string; title: string; file: Topic["qp"]; name: string }> = [
+		...(topic.guide ? [{ id: "guide" as const, label: "Notes", title: "Study notes", file: topic.guide, name: guideName }] : []),
+		{ id: "qp", label: "Questions", title: "Question paper", file: topic.qp, name: qpName },
+		{ id: "ms", label: "Mark scheme", title: "Mark scheme", file: topic.ms, name: msName },
+	];
+	// A topic not yet started opens on its notes; otherwise on the questions.
+	const wanted = topicUi.tab ?? (topicStatus(topic) === "todo" ? "guide" : "qp");
+	const firstTab: Tab = tabs.some((t) => t.id === wanted) ? wanted : "qp";
 
 	app.innerHTML = `
 	<div class="page page-wide view-enter">
@@ -475,8 +486,12 @@ function renderTopic(id: string): void {
 				<div class="card viewer">
 					<div class="viewer-bar">
 						<div class="segmented" role="tablist" aria-label="Document">
-							<button type="button" role="tab" data-tab="qp" aria-pressed="${topicUi.tab === "qp"}" aria-selected="${topicUi.tab === "qp"}">Questions</button>
-							<button type="button" role="tab" data-tab="ms" aria-pressed="${topicUi.tab === "ms"}" aria-selected="${topicUi.tab === "ms"}">Mark scheme</button>
+							${tabs
+								.map(
+									(t) =>
+										`<button type="button" role="tab" data-tab="${t.id}" aria-pressed="${t.id === firstTab}" aria-selected="${t.id === firstTab}">${t.label}</button>`,
+								)
+								.join("")}
 						</div>
 						<span class="muted num" id="file-size" style="font-size:12.5px"></span>
 						<div class="viewer-actions">
@@ -486,15 +501,15 @@ function renderTopic(id: string): void {
 					</div>
 					<div class="viewer-body">
 						<div class="viewer-loading">Loading PDF…</div>
-						<iframe id="frame-qp" title="Question paper" hidden></iframe>
-						<iframe id="frame-ms" title="Mark scheme" hidden></iframe>
+						${tabs.map((t) => `<iframe id="frame-${t.id}" title="${t.title}" hidden></iframe>`).join("")}
 					</div>
 				</div>
 				<div class="files-mobile">
+					${fileCard("Study notes", topic.guide, guideName, icons.book)}
 					${fileCard("Question paper", topic.qp, qpName)}
 					${fileCard("Mark scheme", topic.ms, msName)}
 				</div>
-				<div class="hint"><span><kbd>Q</kbd> questions</span><span><kbd>M</kbd> mark scheme</span><span><kbd>Esc</kbd> back to ${esc(subject.title)}</span></div>
+				<div class="hint">${topic.guide ? "<span><kbd>N</kbd> notes</span>" : ""}<span><kbd>Q</kbd> questions</span><span><kbd>M</kbd> mark scheme</span><span><kbd>Esc</kbd> back to ${esc(subject.title)}</span></div>
 			</div>
 
 			<aside class="card panel" aria-label="Question tracker">
@@ -511,17 +526,17 @@ function renderTopic(id: string): void {
 				</div>
 				<div class="qlist" id="qlist"></div>
 				<div class="notes">
-					<label for="notes"><span>Notes${me.role === "student" ? ` <span class="muted" style="font-weight:500">· visible to your tutor</span>` : ""}</span><span class="muted" id="notes-state"></span></label>
+					<label for="notes"><span>My notes${me.role === "student" ? ` <span class="muted" style="font-weight:500">· visible to your tutor</span>` : ""}</span><span class="muted" id="notes-state"></span></label>
 					<textarea id="notes" placeholder="Formulas to remember, mistakes to avoid${hasMcq ? ", MCQ traps" : ""}…">${esc(typeof notes === "string" ? notes : "")}</textarea>
 				</div>
 			</aside>
 		</div>
 	</div>`;
 
-	// Viewer: load each PDF once, keep both frames so scroll position survives tab switches.
-	const showTab = (tab: "qp" | "ms") => {
-		topicUi.tab = tab;
-		const file = tabFile(tab);
+	// Viewer: load each PDF once, keep every frame so scroll position survives tab switches.
+	const showTab = (tab: Tab) => {
+		const current = tabs.find((t) => t.id === tab);
+		const file = current?.file;
 		for (const b of app.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
 			b.setAttribute("aria-pressed", String(b.dataset.tab === tab));
 			b.setAttribute("aria-selected", String(b.dataset.tab === tab));
@@ -534,10 +549,10 @@ function renderTopic(id: string): void {
 			return;
 		}
 		open.href = file.url;
-		dl.href = download(file.url, tab === "qp" ? qpName : msName);
+		dl.href = download(file.url, current.name);
 		size.textContent = formatBytes(file.bytes);
 		const isWide = window.matchMedia("(min-width: 901px)").matches;
-		for (const t of ["qp", "ms"] as const) {
+		for (const { id: t } of tabs) {
 			const frame = $<HTMLIFrameElement>(`#frame-${t}`);
 			if (t === tab && isWide && !frame.src) {
 				frame.addEventListener("load", () => ($<HTMLElement>(".viewer-loading").hidden = true), { once: true });
@@ -547,9 +562,12 @@ function renderTopic(id: string): void {
 		}
 	};
 	for (const b of app.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
-		b.addEventListener("click", () => showTab(b.dataset.tab === "ms" ? "ms" : "qp"));
+		b.addEventListener("click", () => {
+			topicUi.tab = asTab(b.dataset.tab);
+			showTab(topicUi.tab);
+		});
 	}
-	showTab(topicUi.tab);
+	showTab(firstTab);
 
 	// Status
 	for (const b of app.querySelectorAll<HTMLButtonElement>("[data-status-set]")) {
@@ -735,8 +753,9 @@ document.addEventListener("keydown", (e) => {
 			search.focus();
 		}
 	} else if (location.hash.startsWith("#/t/")) {
-		if (e.key === "q" || e.key === "m") {
-			$opt<HTMLButtonElement>(`[data-tab="${e.key === "q" ? "qp" : "ms"}"]`)?.click();
+		const tab = { n: "guide", q: "qp", m: "ms" }[e.key];
+		if (tab) {
+			$opt<HTMLButtonElement>(`[data-tab="${tab}"]`)?.click();
 		} else if (e.key === "Escape") {
 			const ref = findTopic(location.hash.split("/")[2] ?? "");
 			if (ref) {

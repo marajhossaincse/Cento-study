@@ -28,6 +28,8 @@ export interface Topic {
 	note: string | null;
 	qp: FileRef | null;
 	ms: FileRef | null;
+	/** Study notes written for the topic; null where there are none yet. */
+	guide: FileRef | null;
 	years: [number, number] | null;
 	questions: Array<Question>;
 }

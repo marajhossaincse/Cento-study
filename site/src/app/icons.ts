@@ -16,6 +16,7 @@ export const icons = {
 	check: svg('<path d="m5 12.5 4.5 4.5L19 7.5" stroke-width="2.6"/>'),
 	flag: svg('<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'),
 	file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
+	book: svg('<path d="M12 6.5C10 5 7 4.5 3.5 4.5v13c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-13c-3.5 0-6.5.5-8.5 2ZM12 6.5v13"/>'),
 	key: svg('<path d="M9 11h12M9 11a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" transform="translate(1 1)"/><path d="M19 12v3M16 12v2"/>'),
 	sigma: svg('<path d="M18 6V4H6l6 8-6 8h12v-2"/>'),
 	atom: svg(

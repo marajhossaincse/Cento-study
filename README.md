@@ -7,7 +7,8 @@ The site runs on the Cloudflare Workers free plan, so hosting costs nothing.
 ## Features
 
 - 55 topics across Pure Mathematics 1 and 3, Mechanics, Probability and Statistics 1, and AS and A2 Physics
-- In-browser PDF viewer with Questions and Mark scheme tabs; Open and Download buttons on every file
+- Study notes for all 25 topics on the current physics syllabus: explanations, diagrams, formula sheet, worked examples from easy to critical, exam advice and practice questions
+- In-browser PDF viewer with Notes, Questions and Mark scheme tabs; Open and Download buttons on every file
 - Question tracker for 6,184 indexed past-paper questions, in the same order as the PDFs: mark as done, flag for review, reveal physics multiple-choice answers, keep notes per topic
 - Click a question to copy its PDF label (for example `9702/42/M/J/23 Q5`) and find it with Ctrl+F
 - Dashboard with overall progress, topics complete, 30-day activity and a "continue where you left off" card
@@ -26,7 +27,9 @@ The site runs on the Cloudflare Workers free plan, so hosting costs nothing.
 │   └── <P1 Pure Mathematics 1>/{Question Papers,Mark Schemes}/*.pdf
 ├── physics/                      Source papers (PDFs not in git)
 │   ├── Topic Index.csv
-│   └── {Question Papers,Mark Schemes}/*.pdf
+│   ├── {Question Papers,Mark Schemes}/*.pdf
+│   └── Notes/*.pdf              Built from notes/ (not in git)
+├── notes/                        Source and PDF builder for the study notes (see notes/README.md)
 ├── site/                         The web app and Cloudflare Worker (see site/README.md)
 │   ├── scripts/                  Catalogue builder and secrets helper
 │   ├── src/app/                  Front end (TypeScript, no framework)
@@ -46,7 +49,7 @@ physics/Question Papers/AS 07 Waves - Questions.pdf
 physics/Mark Schemes/AS 07 Waves - Mark Scheme.pdf
 ```
 
-The pattern is `<code> <two-digit number> <topic name> - Questions.pdf` or `... - Mark Scheme.pdf`. The catalogue builder reports any file it cannot match, and stops if a PDF is over 25 MiB (the per-file limit for Workers static assets).
+The pattern is `<code> <two-digit number> <topic name> - Questions.pdf` or `... - Mark Scheme.pdf`. Build the study notes with `npm install && npm run build` in `notes/`; they are saved as `physics/Notes/<code> <number> <topic name> - Notes.pdf`. The catalogue builder reports any file it cannot match, and stops if a PDF is over 25 MiB (the per-file limit for Workers static assets).
 
 ## Getting started
 

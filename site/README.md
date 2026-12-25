@@ -4,6 +4,7 @@ A private site, with a sign-in for each student, for working through A level Mat
 
 - 55 topics, 110 PDFs (question papers and mark schemes), 6,184 indexed questions
 - View PDFs in the browser or download them
+- Study notes for each current physics topic, in the Notes tab (built from `../notes`)
 - Tick questions as done, flag them for review, reveal physics MCQ answers, keep notes per topic
 - One account per student, managed by the tutor, who can see everyone's progress
 - Light and dark themes (follows the device by default)
@@ -74,12 +75,14 @@ Passwords are case-insensitive and can be typed with or without the dashes. New 
 
 Drop new PDFs into the source folders using the same naming pattern (`P1 10 Topic name - Questions.pdf`, `... - Mark Scheme.pdf`), update `Topic Index.csv` if needed, then `npm run deploy`. The catalogue script warns about unmatched files and fails if any PDF is over 25 MiB (the per-file limit for Workers static assets).
 
+The study notes are built separately: see `../notes/README.md`. A current physics topic with no notes PDF is listed as a warning, and its Notes tab is left out.
+
 ## Free-plan limits (checked 23 December 2026)
 
 | Limit              | Free plan             | This site                                                                  |
 | ------------------ | --------------------- | -------------------------------------------------------------------------- |
 | Worker requests    | 100,000 a day         | Every page, PDF and save counts as one; a heavy study day is a few hundred |
-| Static asset files | 20,000 per version    | 121                                                                        |
+| Static asset files | 20,000 per version    | 146                                                                        |
 | Size per asset     | 25 MiB                | Largest PDF is 17.4 MiB                                                    |
 | KV reads / writes  | 100,000 / 1,000 a day | One read per page load, one write per batch of changes                     |
 | KV storage         | 1 GB                  | Under 1 MB even with every question ticked                                 |

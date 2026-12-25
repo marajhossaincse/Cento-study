@@ -101,12 +101,13 @@ function listPdfs(dir) {
 
 // "P1 01 Quadratics - Questions.pdf" -> { code: "P1", num: 1, name: "Quadratics" }
 // "AS 01 Physical quantities and units - Questions.pdf" -> { code: "AS", num: 1, ... }
+// Study notes use the same pattern: "AS 01 Physical quantities and units - Notes.pdf"
 function parseFileName(file) {
-	const m = file.match(/^(\S+)\s+(\d+)\s+(.+?)\s+-\s+(Questions|Mark Scheme)\.pdf$/i);
+	const m = file.match(/^(\S+)\s+(\d+)\s+(.+?)\s+-\s+(Questions|Mark Scheme|Notes)\.pdf$/i);
 	if (!m) {
 		return null;
 	}
-	return { code: m[1], num: Number(m[2]), name: m[3], kind: m[4].toLowerCase().startsWith("q") ? "qp" : "ms" };
+	return { code: m[1], num: Number(m[2]), name: m[3], kind: { q: "qp", m: "ms", n: "guide" }[m[4][0].toLowerCase()] };
 }
 
 const SERIES_ORDER = { "Feb/Mar": 1, "May/Jun": 2, "Oct/Nov": 3 };
@@ -152,10 +153,11 @@ function addFile(subjectId, srcPath, niceName) {
 	return { url: `/${rel}`, bytes: stat.size, name: path.basename(srcPath) };
 }
 
-function buildTopic({ subjectId, paperId, code, num, name, qpPath, msPath, questions }) {
+function buildTopic({ subjectId, paperId, code, num, name, qpPath, msPath, guidePath = null, questions }) {
 	const id = `${subjectId}-${slugify(paperId)}-${String(num).padStart(2, "0")}`;
 	const qp = qpPath ? addFile(subjectId, qpPath, `${code} ${String(num).padStart(2, "0")} ${name} questions`) : null;
 	const ms = msPath ? addFile(subjectId, msPath, `${code} ${String(num).padStart(2, "0")} ${name} mark scheme`) : null;
+	const guide = guidePath ? addFile(subjectId, guidePath, `${code} ${String(num).padStart(2, "0")} ${name} notes`) : null;
 	if (!qp) {
 		warnings.push(`No question paper for ${code} ${num} ${name}`);
 	}
@@ -173,6 +175,7 @@ function buildTopic({ subjectId, paperId, code, num, name, qpPath, msPath, quest
 		note: syllabusNote,
 		qp,
 		ms,
+		guide,
 		years: years.length ? [Math.min(...years), Math.max(...years)] : null,
 		questions,
 	};
@@ -245,12 +248,14 @@ function buildMaths() {
 	return { id: "maths", title: "Mathematics", syllabus: "9709", papers };
 }
 
-// Physics: <source>/physics/{Question Papers,Mark Schemes}/<AS 01 ...>
+// Physics: <source>/physics/{Question Papers,Mark Schemes,Notes}/<AS 01 ...>
+// Notes are built from ../notes (see notes/README.md) and are optional for each topic.
 function buildPhysics() {
 	const root = path.join(sourceDir, "physics");
 	const csv = parseCsv(fs.readFileSync(path.join(root, "Topic Index.csv"), "utf8"));
 	const qps = listPdfs(path.join(root, "Question Papers"));
 	const mss = listPdfs(path.join(root, "Mark Schemes"));
+	const guides = listPdfs(path.join(root, "Notes"));
 	const groups = { AS: [], A2: [] };
 	for (const f of qps) {
 		const info = parseFileName(f);
@@ -262,6 +267,11 @@ function buildPhysics() {
 			const i = parseFileName(x);
 			return i && i.num === info.num;
 		});
+		const guideFile = guides.find((x) => parseFileName(x)?.num === info.num);
+		// Topics that left the syllabus have no notes on purpose, so only current ones warn.
+		if (!guideFile && !/\(.*only\)/.test(info.name)) {
+			warnings.push(`No study notes for ${info.code} ${info.num} ${info.name}. Run "npm run build" in notes/.`);
+		}
 		const questions = csv
 			.filter((r) => Number(r["Topic no."]) === info.num)
 			.map((r) => ({
@@ -286,6 +296,7 @@ function buildPhysics() {
 				name: info.name,
 				qpPath: path.join(root, "Question Papers", f),
 				msPath: msFile ? path.join(root, "Mark Schemes", msFile) : null,
+				guidePath: guideFile ? path.join(root, "Notes", guideFile) : null,
 				questions,
 			}),
 		);
